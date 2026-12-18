@@ -15,7 +15,7 @@ Open [the storefront](http://localhost:5173/). Vite proxies requests under `/api
 
 Customers can register at [Create an account](http://localhost:5173/register). Administrators use the [same sign-in screen](http://localhost:5173/login) with their backend admin account. To access the admin dashboard directly, open [Farm management](http://localhost:5173/admin/dashboard).
 
-Customers can create a one-time recovery key in **Profile**. Administrators can do this in **Settings**. Save the key privately. At [Forgot password?](http://localhost:5173/forgot-password), enter your email, saved key and new password twice. Sign in again after the reset and generate a replacement key.
+Use [Forgot password?](http://localhost:5173/forgot-password) to request an email. The link opens a three-field form after verification. Password reset email delivery requires [backend mail configuration](../dairyfarm/README.md#password-reset-by-email).
 
 ## Configuration
 

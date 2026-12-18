@@ -15,7 +15,7 @@ function returnPath(path, admin, home) {
 
 export default function AuthLayout() {
   const { user, home, admin, checking } = useAuth()
-  const { state } = useLocation()
+  const { state, pathname } = useLocation()
   const [destination, setDestination] = useState(null)
   if (checking)
     return (
@@ -23,7 +23,7 @@ export default function AuthLayout() {
         <LoadingSpinner />
       </div>
     )
-  if (user) {
+  if (user && pathname !== '/reset-password') {
     const to = returnPath(destination || state?.from, admin, home)
     return (
       <Navigate

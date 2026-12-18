@@ -90,12 +90,16 @@ async function shop(t, { width = 390, review, failAdd = false } = {}) {
         return send(items[1])
       case 'POST /api/auth/register':
         return send({}, 201)
-      case 'POST /api/users/recovery-key':
-        return send({ recoveryKey: 'ABCD-EFGH-JKLM-NPQR-STUV-WXYZ-2345-6789' })
+      case 'POST /api/auth/forgot-password':
+        return send({}, 202)
+      case 'POST /api/auth/verify-reset-link':
+        return req.postDataJSON().token === 'test-email-link'
+          ? send({ email: 'customer@example.test' })
+          : send({ message: 'This reset link is invalid or expired. Request a new link.' }, 400)
       case 'POST /api/auth/reset-password':
-        return req.postDataJSON().recoveryKey === 'ABCD-EFGH-JKLM-NPQR-STUV-WXYZ-2345-6789'
+        return req.postDataJSON().token === 'test-email-link'
           ? route.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': '*' } })
-          : send({ message: 'The email or recovery key is incorrect.' }, 400)
+          : send({ message: 'This reset link is invalid or expired.' }, 400)
       case 'POST /api/auth/login': {
         const payload = Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 })).toString(
           'base64url',
@@ -140,27 +144,44 @@ async function login(page) {
   await page.getByRole('button', { name: 'Sign in' }).click()
 }
 
-test('recovery validates the form, hides sensitive values and returns to login', async (t) => {
+test('requesting an email link never exposes the password fields', async (t) => {
   const { page, writes } = await shop(t, { width: 360 })
-  await page.goto('/orders')
+  await page.goto('/login')
   await page.locator('[name=email]').fill('customer@example.test')
   await page.getByRole('link', { name: 'Forgot password?' }).click()
   await page.waitForURL('**/forgot-password')
+  const field = page.locator('[name=email]')
+  assert.equal(await field.inputValue(), 'customer@example.test')
+  assert.equal(await page.locator('input').count(), 1)
+  await field.fill('invalid')
+  await page.getByRole('button', { name: 'Send reset link' }).click()
+  await page.getByText('Enter a valid email address.').waitFor()
+  assert.equal(writes.length, 0)
+  await field.fill('customer@example.test')
+  await page.getByRole('button', { name: 'Send reset link' }).click()
+  await page.getByRole('heading', { name: 'Check your email' }).waitFor()
+  assert.deepEqual(writes[0], { key: 'POST /api/auth/forgot-password', body: { email: 'customer@example.test' } })
+  assert.equal(await page.locator('input').count(), 0)
+})
+
+test('only a verified link opens the three-field reset form, then returns to sign-in', async (t) => {
+  const { page, writes } = await shop(t, { width: 360 })
+  await page.goto('/reset-password#token=test-email-link')
   const field = name => page.locator('[name=' + name + ']')
-  const submit = page.getByRole('button', { name: 'Reset password', exact: true })
+  await field('newPassword').waitFor()
+  assert.equal(new URL(page.url()).hash, '')
+  assert.deepEqual(await page.locator('input').evaluateAll(nodes => nodes.map(n => n.name)),
+    ['email', 'newPassword', 'confirmPassword'])
   assert.equal(await field('email').inputValue(), 'customer@example.test')
-  assert.equal(await page.locator('input[type=file]').count(), 0)
+  assert.equal(await field('email').isEditable(), false)
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
-  await field('email').fill('invalid')
-  await field('recoveryKey').fill('B'.repeat(32))
   await field('newPassword').fill('lowercaseonly')
   await field('confirmPassword').fill('NotMatching1')
+  const submit = page.getByRole('button', { name: 'Reset password', exact: true })
   await submit.click()
-  await page.getByText('Enter a valid email address.').waitFor()
   await page.getByText('Meet all four password requirements.').waitFor()
   await page.getByText('Passwords must match.').waitFor()
-  assert.equal(writes.length, 0)
-  await field('email').fill('customer@example.test')
+  assert.equal(writes.length, 1)
   await field('newPassword').fill('NewPassword321')
   await field('confirmPassword').fill('NewPassword321')
   for (const [name, label] of [['newPassword', 'new password'], ['confirmPassword', 'confirm password']]) {
@@ -170,32 +191,23 @@ test('recovery validates the form, hides sensitive values and returns to login',
     assert.equal(await field(name).getAttribute('type'), 'password')
   }
   await submit.click()
-  await page.getByText('The email or recovery key is incorrect.').waitFor()
-  await field('recoveryKey').fill('ABCD-EFGH-JKLM-NPQR-STUV-WXYZ-2345-6789')
-  await submit.click()
   await page.waitForURL('**/login')
   assert.equal(await field('email').inputValue(), 'customer@example.test')
   assert.equal(await field('password').inputValue(), '')
   assert.equal(writes.at(-1).key, 'POST /api/auth/reset-password')
-  assert.equal(await page.evaluate(() => /NewPassword321|ABCD-EFGH/.test(
+  assert.equal(await page.evaluate(() => /NewPassword321|test-email-link/.test(
     JSON.stringify([history.state, sessionStorage, localStorage, location.href]))), false)
-  await login(page)
-  await page.waitForURL('**/orders')
 })
 
-test('a signed-in customer can save a recovery key and dismiss it', async (t) => {
-  const { page, writes } = await shop(t)
-  await page.goto('/profile')
-  await login(page)
-  const panel = page.locator('.recovery-panel')
-  await panel.getByRole('button', { name: 'Create recovery key' }).click()
-  await panel.locator('[name=currentPassword]').fill('SamplePassword1')
-  await panel.getByRole('button', { name: 'Generate key' }).click()
-  await panel.locator('code').waitFor()
-  assert.equal(writes.at(-1).key, 'POST /api/users/recovery-key')
-  await panel.getByRole('button', { name: /saved my key/ }).click()
-  assert.equal(await panel.locator('code').count(), 0)
-  assert.equal(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]).includes('ABCD-EFGH')), false)
+test('invalid and missing links never show password inputs', async (t) => {
+  const { page } = await shop(t)
+  for (const suffix of ['', '#token=expired']) {
+    await page.goto('/reset-password' + suffix)
+    await page.getByRole('link', { name: 'Request a new link' }).waitFor()
+    assert.equal(await page.locator('input').count(), 0)
+    await page.getByRole('link', { name: 'Request a new link' }).click()
+    await page.waitForURL('**/forgot-password')
+  }
 })
 
 test('home shows products while reviews load and keeps ratings if one request fails', async (t) => {

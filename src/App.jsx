@@ -51,7 +51,7 @@ export default function App(){
  <Route element={<AuthLayout/>}>
   <Route path="/login" element={<LoginPage/>}/>
   <Route path="/forgot-password" element={<ForgotPasswordPage/>}/>
-  <Route path="/reset-password" element={<Navigate replace to="/forgot-password"/>}/>
+  <Route path="/reset-password" element={<ForgotPasswordPage/>}/>
   <Route path="/register" element={<RegisterPage/>}/>
  </Route>
  <Route element={<CustomerLayout/>}>
