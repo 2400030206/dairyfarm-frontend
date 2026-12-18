@@ -1,0 +1,10 @@
+import api from './api'
+export const profile = () => api.get('/users/profile')
+export const updateProfile = body => api.put('/users/profile',body)
+export const changePassword = body => api.put('/users/change-password',body)
+export const addresses = () => api.get('/addresses')
+export const saveAddress = (body,id) => id ? api.put('/addresses/'+id,body) : api.post('/addresses',body)
+export const deleteAddress = id => api.delete('/addresses/'+id)
+export const makeDefault = id => api.patch('/addresses/'+id+'/default')
+export const notifications = (admin,page=0) => api.get((admin?'/admin':'')+'/notifications',{params:{page,size:12}})
+export const readNotice = (admin,id) => api.patch((admin?'/admin':'')+'/notifications/'+id+'/read')

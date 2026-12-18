@@ -1,0 +1,47 @@
+.admin-shell{min-height:100vh;background:#f5f8f5;display:grid;grid-template-columns:250px minmax(0,1fr);--pad:clamp(20px,3vw,48px)}
+.admin-side{background:#fff;position:sticky;top:0;height:100svh;overflow:auto;padding:18px 14px;border-right:1px solid var(--line);scrollbar-width:thin}
+.admin-side .brand{font-size:1.3rem;display:flex;margin-bottom:22px}
+.admin-side .brand img{width:36px}
+.admin-side nav,.admin-drawer nav{display:grid;gap:3px}
+:is(.admin-side,.admin-drawer) nav :is(a,button){display:flex;align-items:center;gap:13px;padding:11px 16px;border-radius:12px;color:#42534a;font-size:.93rem;font-weight:500}
+:is(.admin-side,.admin-drawer) nav :is(a,button):hover{background:var(--light)}
+:is(.admin-side,.admin-drawer) nav a.active{background:#166534;color:#fff}
+.admin-top{height:75px;padding:0 var(--pad);display:flex;align-items:center;gap:12px;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:4}
+.admin-top>span{font-weight:600}.admin-top .admin-menu{display:none}
+.admin-content{padding:var(--pad);max-width:1700px;margin:auto}
+.admin-content h1{font-size:clamp(1.8rem,2.5vw,2.4rem)}
+.admin-main,.admin-content,.chart,.toolbar>*{min-width:0}
+.admin-shell.compact{grid-template-columns:82px minmax(0,1fr)}
+.compact .admin-side span{display:none}
+.admin-content .panel{border-radius:17px}
+.admin-content .actions{gap:9px}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(178px,45%),1fr));gap:14px}
+.metric.panel{padding:20px}.metric h2{margin-top:9px;font-size:clamp(1.25rem,1.9vw,1.85rem);letter-spacing:-.045em}
+.metric:first-child{background:#165530;color:white}.metric:first-child small{color:#d4e9d7}
+.chart-body,.chart-empty{height:250px;margin-top:15px}
+.chart-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:13px;color:#637466;font-size:.94rem;background:#f7f9f6;border-radius:14px}
+.chart-empty svg{width:34px;height:34px;color:#739273}
+.toolbar{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:20px}
+.toolbar .search-box{min-width:min(260px,100%);max-width:480px}
+.toolbar select,.toolbar input[type=date]{width:auto;max-width:100%}
+.table-frame{background:white;border:1px solid var(--line);border-radius:16px;min-width:0;width:100%;overflow:hidden;box-shadow:0 4px 12px #172d2304}
+.table-scroll{max-width:100%;overflow-x:auto}
+.table-scroll table{font-size:.92rem;border-collapse:collapse;width:100%;text-align:left}
+.table-scroll th,.table-scroll td{padding:17px 18px;text-align:left;vertical-align:middle;white-space:nowrap}
+.table-scroll th{background:#eff4ee;font-weight:600;font-size:.875rem;color:#3f5746}
+.table-scroll td{border-top:1px solid #e8eee8}
+.table-scroll tr:hover td{background:#fbfcf8}
+.table-scroll td small{display:block}
+.table-scroll .actions{flex-wrap:nowrap}
+.cell-label{display:flex;align-items:center;gap:13px;font-weight:600}
+.cell-label .photo{background:#f8f2eb;height:52px;width:52px;border-radius:10px}
+.cell-label small{font-weight:400;font-size:.8rem}
+.table-frame .pager{margin:0;padding:11px}
+.switch{display:inline-flex;align-items:center;padding:3px;height:26px;width:46px;border-radius:26px;background:#a1ada5}
+.switch span{display:block;background:white;border-radius:50%;height:20px;width:20px;transition:transform .18s}
+.switch[aria-checked=true]{background:var(--green);justify-content:end}
+.transaction-id{white-space:normal;max-width:220px;overflow-wrap:anywhere}
+@media(min-width:1420px){.metrics:has(.metric:nth-child(10)){grid-template-columns:repeat(5,1fr)}}
+@media(max-width:1150px){.admin-content .two-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){.admin-shell,.admin-shell.compact{grid-template-columns:minmax(0,1fr)}.admin-side,.admin-top .fold{display:none}.admin-top .admin-menu{display:inline-flex}.admin-top{height:66px;gap:6px}.admin-content{padding-bottom:60px}}
+@media(max-width:600px){.admin-shell{--pad:16px}.admin-top{padding:0 10px}.admin-top>span{font-size:.88rem}.admin-top .icon{width:35px;height:36px}.metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.metric.panel{padding:14px}.toolbar>*{flex:1}.toolbar .search-box{min-width:100%}.toolbar select,.toolbar input[type=date]{width:100%;min-width:135px}.table-scroll th,.table-scroll td{padding:12px}.admin-drawer nav{gap:0}.admin-content .page-title{margin-bottom:18px}}

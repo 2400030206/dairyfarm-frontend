@@ -1,0 +1,356 @@
+import { test, before, after } from 'node:test'
+import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
+import { preview } from 'vite'
+import { chromium } from 'playwright'
+
+let server, browser, baseURL
+before(async () => {
+  server = await preview({ preview: { host: '127.0.0.1', port: 4190, strictPort: false }, logLevel: 'error' })
+  baseURL = 'http://127.0.0.1:' + server.httpServer.address().port
+  const channel =
+    process.env.BROWSER_CHANNEL || (existsSync(chromium.executablePath()) ? undefined : 'chrome')
+  browser = await chromium.launch({ channel })
+})
+after(async () => {
+  await browser?.close()
+  await server?.close()
+})
+
+const categories = ['Milk', 'Curd', 'Ghee', 'Paneer', 'Butter', 'Cheese', 'Buttermilk', 'Yogurt'].map(
+  (categoryName, i) => ({ categoryName, categoryId: i + 1 }),
+)
+const milk = {
+  productId: 1,
+  productName: 'Cow Milk',
+  category: categories[0],
+  unit: 'litre',
+  stockQuantity: 50,
+  available: true,
+  price: 52,
+}
+const items = [milk, { ...milk, productId: 2, productName: 'Buffalo Milk', price: 65 }]
+const pageOf = (content) => ({ content, page: { number: 0, totalPages: 1, totalElements: content.length } })
+const ratings = { averageRating: 0, reviews: pageOf([]) }
+
+// All storefront requests are intercepted. No account or order is created on a running API.
+async function shop(t, { width = 390, review, failAdd = false } = {}) {
+  const page = await browser.newPage({ baseURL, viewport: { width, height: 860 }, reducedMotion: 'reduce' })
+  page.setDefaultTimeout(8000)
+  const errors = [],
+    writes = []
+  let cart = { items: [], total: 0 },
+    wishlist = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  t.after(async () => {
+    await page.close()
+    assert.deepEqual(errors, [])
+  })
+  await page.route('**/api/**', async (route) => {
+    const req = route.request()
+    const { pathname, searchParams } = new URL(req.url())
+    const key = req.method() + ' ' + pathname
+    if (req.method() === 'OPTIONS')
+      return route.fulfill({
+        status: 204,
+        headers: {
+          'Access-Control-Allow-Origin': '*',
+          'Access-Control-Allow-Headers': 'authorization,content-type',
+          'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE',
+        },
+      })
+    if (req.method() !== 'GET') writes.push({ key, body: req.postDataJSON() })
+    const send = (json, status = 200) =>
+      route.fulfill({ json, status, headers: { 'Access-Control-Allow-Origin': '*' } })
+    if (pathname.startsWith('/api/reviews/product/')) {
+      if (review) return review(pathname, send)
+      return send(ratings)
+    }
+    switch (key) {
+      case 'GET /api/categories':
+        return send(categories)
+      case 'GET /api/products/available':
+        return send(pageOf(items))
+      case 'GET /api/products/search': {
+        const q = (searchParams.get('name') || '').toLowerCase()
+        return send(
+          pageOf(
+            items.filter(
+              (p) =>
+                p.productName.toLowerCase().includes(q) &&
+                p.price >= Number(searchParams.get('minPrice') || 0) &&
+                p.price <= Number(searchParams.get('maxPrice') || Infinity),
+            ),
+          ),
+        )
+      }
+      case 'GET /api/products/1':
+        return send(milk)
+      case 'GET /api/products/2':
+        return send(items[1])
+      case 'POST /api/auth/register':
+        return send({}, 201)
+      case 'POST /api/users/recovery-key':
+        return send({ recoveryKey: 'ABCD-EFGH-JKLM-NPQR-STUV-WXYZ-2345-6789' })
+      case 'POST /api/auth/reset-password':
+        return req.postDataJSON().recoveryKey === 'ABCD-EFGH-JKLM-NPQR-STUV-WXYZ-2345-6789'
+          ? route.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': '*' } })
+          : send({ message: 'The email or recovery key is incorrect.' }, 400)
+      case 'POST /api/auth/login': {
+        const payload = Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600 })).toString(
+          'base64url',
+        )
+        return send({ token: 'test.' + payload + '.test', role: 'ROLE_USER', userId: 1 })
+      }
+      case 'GET /api/users/profile':
+        return send({ userId: 1, fullName: 'Test Shopper' })
+      case 'GET /api/cart':
+        return send(cart)
+      case 'POST /api/cart/add': {
+        if (failAdd) return send({ message: 'This product just sold out.' }, 409)
+        const { quantity } = req.postDataJSON()
+        cart = {
+          items: [{ ...milk, itemId: 1, quantity, unitPrice: 52, inStock: true, subtotal: quantity * 52 }],
+          total: quantity * 52,
+        }
+        return send(cart)
+      }
+      case 'POST /api/wishlist/1':
+        wishlist = [milk]
+        return send(milk)
+      case 'GET /api/wishlist':
+        return send(wishlist)
+      case 'GET /api/addresses':
+        return send([])
+      case 'GET /api/orders/my-orders':
+        return send(pageOf([]))
+      case 'GET /api/subscriptions/my-subscriptions':
+        return send(pageOf([]))
+      default:
+        errors.push(key)
+        return send({}, 404)
+    }
+  })
+  return { page, writes }
+}
+
+async function login(page) {
+  await page.locator('input[name=email]').fill('customer@example.test')
+  await page.locator('input[name=password]').fill('SamplePassword1')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+}
+
+test('recovery validates the form, hides sensitive values and returns to login', async (t) => {
+  const { page, writes } = await shop(t, { width: 360 })
+  await page.goto('/orders')
+  await page.locator('[name=email]').fill('customer@example.test')
+  await page.getByRole('link', { name: 'Forgot password?' }).click()
+  await page.waitForURL('**/forgot-password')
+  const field = name => page.locator('[name=' + name + ']')
+  const submit = page.getByRole('button', { name: 'Reset password', exact: true })
+  assert.equal(await field('email').inputValue(), 'customer@example.test')
+  assert.equal(await page.locator('input[type=file]').count(), 0)
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+  await field('email').fill('invalid')
+  await field('recoveryKey').fill('B'.repeat(32))
+  await field('newPassword').fill('lowercaseonly')
+  await field('confirmPassword').fill('NotMatching1')
+  await submit.click()
+  await page.getByText('Enter a valid email address.').waitFor()
+  await page.getByText('Meet all four password requirements.').waitFor()
+  await page.getByText('Passwords must match.').waitFor()
+  assert.equal(writes.length, 0)
+  await field('email').fill('customer@example.test')
+  await field('newPassword').fill('NewPassword321')
+  await field('confirmPassword').fill('NewPassword321')
+  for (const [name, label] of [['newPassword', 'new password'], ['confirmPassword', 'confirm password']]) {
+    await page.getByRole('button', { name: 'Show ' + label }).click()
+    assert.equal(await field(name).getAttribute('type'), 'text')
+    await page.getByRole('button', { name: 'Hide ' + label }).click()
+    assert.equal(await field(name).getAttribute('type'), 'password')
+  }
+  await submit.click()
+  await page.getByText('The email or recovery key is incorrect.').waitFor()
+  await field('recoveryKey').fill('ABCD-EFGH-JKLM-NPQR-STUV-WXYZ-2345-6789')
+  await submit.click()
+  await page.waitForURL('**/login')
+  assert.equal(await field('email').inputValue(), 'customer@example.test')
+  assert.equal(await field('password').inputValue(), '')
+  assert.equal(writes.at(-1).key, 'POST /api/auth/reset-password')
+  assert.equal(await page.evaluate(() => /NewPassword321|ABCD-EFGH/.test(
+    JSON.stringify([history.state, sessionStorage, localStorage, location.href]))), false)
+  await login(page)
+  await page.waitForURL('**/orders')
+})
+
+test('a signed-in customer can save a recovery key and dismiss it', async (t) => {
+  const { page, writes } = await shop(t)
+  await page.goto('/profile')
+  await login(page)
+  const panel = page.locator('.recovery-panel')
+  await panel.getByRole('button', { name: 'Create recovery key' }).click()
+  await panel.locator('[name=currentPassword]').fill('SamplePassword1')
+  await panel.getByRole('button', { name: 'Generate key' }).click()
+  await panel.locator('code').waitFor()
+  assert.equal(writes.at(-1).key, 'POST /api/users/recovery-key')
+  await panel.getByRole('button', { name: /saved my key/ }).click()
+  assert.equal(await panel.locator('code').count(), 0)
+  assert.equal(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]).includes('ABCD-EFGH')), false)
+})
+
+test('home shows products while reviews load and keeps ratings if one request fails', async (t) => {
+  let release
+  const pending = new Promise((resolve) => {
+    release = resolve
+  })
+  const requests = []
+  const { page } = await shop(t, {
+    width: 1440,
+    review: async (path, send) => {
+      requests.push(path)
+      await pending
+      return path.endsWith('/2')
+        ? send({}, 503)
+        : send({
+            averageRating: 5,
+            reviews: pageOf([{ reviewId: 1, rating: 5, comment: 'Delivered on time', fullName: 'Buyer' }]),
+          })
+    },
+  })
+  await page.goto('/')
+  try {
+    await page.getByRole('heading', { name: 'Cow Milk' }).waitFor()
+    await page.getByRole('heading', { name: 'Buffalo Milk' }).waitFor()
+  } finally {
+    release()
+  }
+  await page.getByText(/Delivered on time/).waitFor()
+  assert.equal(await page.locator('.picks .stars').innerText(), '5.0')
+  assert.deepEqual(requests.sort(), ['/api/reviews/product/1', '/api/reviews/product/2'])
+})
+
+test('mobile search, category, price and sort survive a product visit and reload', async (t) => {
+  const { page } = await shop(t, { width: 320 })
+  await page.goto('/products')
+  await page.getByRole('button', { name: 'Milk', exact: true }).click()
+  await page.getByRole('searchbox').pressSequentially('milk')
+  await page.getByLabel('Sort products').selectOption('desc')
+  await page.getByRole('button', { name: 'Filters' }).click()
+  await page.getByLabel('Minimum price').fill('70')
+  await page.getByLabel('Maximum price').fill('65')
+  await page.getByText(/cannot exceed/).waitFor()
+  await page.getByLabel('Minimum price').fill('60')
+  await page.getByLabel('In stock only').check()
+  await page.locator('.product-card').nth(1).waitFor({ state: 'detached' })
+  await page.getByRole('heading', { name: 'Buffalo Milk' }).click()
+  await page.getByRole('link', { name: 'Back to results' }).click()
+  await page.getByRole('searchbox').waitFor()
+  await page.reload()
+  await page.getByRole('heading', { name: 'Buffalo Milk' }).waitFor()
+  assert.equal(await page.getByRole('searchbox').inputValue(), 'milk')
+  assert.equal(await page.getByLabel('Sort products').inputValue(), 'desc')
+  assert.equal(await page.locator('.product-card').count(), 1)
+  assert.equal(
+    await page.getByRole('button', { name: 'Milk', exact: true }).getAttribute('aria-pressed'),
+    'true',
+  )
+  assert.equal(new URL(page.url()).searchParams.get('stock'), '1')
+  assert.equal(await page.evaluate(() => document.body.scrollWidth), 320)
+})
+
+test('registration preserves the selected cart item until the first sign-in', async (t) => {
+  const { page, writes } = await shop(t)
+  await page.goto('/products')
+  const card = page.locator('.product-card').first()
+  await card.getByLabel('Increase quantity').click()
+  await card.getByLabel('Add Cow Milk to cart').click()
+  await page.getByRole('link', { name: 'Create an account' }).click()
+  const details = {
+    fullName: 'Test Buyer',
+    mobileNumber: '9890112345',
+    email: 'customer@example.test',
+    password: 'SamplePassword1',
+    confirmPassword: 'SamplePassword1',
+  }
+  for (const [field, value] of Object.entries(details))
+    await page.locator('input[name=' + field + ']').fill(value)
+  await page.getByRole('button', { name: 'Create account' }).click()
+  await page.getByRole('heading', { name: 'Welcome back' }).waitFor()
+  assert.equal(await page.locator('input[name=email]').inputValue(), details.email)
+  await login(page)
+  await page.getByText('2 items in your cart').waitFor()
+  assert.equal(new URL(page.url()).pathname, '/cart')
+  assert.deepEqual(
+    writes.map((w) => w.key),
+    ['POST /api/auth/register', 'POST /api/auth/login', 'POST /api/cart/add'],
+  )
+})
+
+test('a protected order history link returns to orders after sign-in', async (t) => {
+  const { page } = await shop(t)
+  await page.goto('/orders')
+  await login(page)
+  await page.getByText('No orders yet').waitFor()
+  assert.equal(new URL(page.url()).pathname, '/orders')
+})
+
+test('Buy Now carries quantity through login once, even after refreshing checkout', async (t) => {
+  const { page, writes } = await shop(t)
+  await page.goto('/products/1')
+  await page.locator('.detail-info').getByLabel('Increase quantity').click()
+  await page.getByRole('button', { name: 'Buy Now' }).click()
+  await page.getByText(/2 × Cow Milk/).waitFor()
+  await login(page)
+  await page.getByText('Cow Milk × 2').waitFor()
+  await page.reload()
+  await page.getByText('Cow Milk × 2').waitFor()
+  assert.equal(new URL(page.url()).pathname, '/checkout')
+  assert.deepEqual(
+    writes.filter((w) => w.key.endsWith('/cart/add')).map((w) => w.body),
+    [{ productId: 1, quantity: 2 }],
+  )
+})
+
+test('a failed add returns to the item and leaves checkout closed', async (t) => {
+  const { page } = await shop(t, { failAdd: true })
+  await page.goto('/products/1')
+  await page.getByRole('button', { name: 'Buy Now' }).click()
+  await login(page)
+  await page.getByText('This product just sold out.').waitFor()
+  await page.getByRole('heading', { name: 'Cow Milk' }).waitFor()
+  assert.equal(new URL(page.url()).pathname, '/products/1')
+})
+
+test('a guest can save a favourite without a second click', async (t) => {
+  const { page, writes } = await shop(t)
+  await page.goto('/products')
+  await page.getByLabel('Add to wishlist: Cow Milk').click()
+  await login(page)
+  await page.getByLabel('Remove from wishlist: Cow Milk').waitFor()
+  assert.equal(new URL(page.url()).pathname, '/wishlist')
+  assert.equal(writes.filter((w) => w.key.endsWith('/wishlist/1')).length, 1)
+})
+
+test('a guest schedule survives login without starting a subscription', async (t) => {
+  const { page, writes } = await shop(t)
+  await page.goto('/subscriptions')
+  await page.getByLabel('Milk product').selectOption('2')
+  await page.getByLabel(/Quantity/).fill('3')
+  await page.getByRole('button', { name: /Custom/ }).click()
+  await page.getByRole('button', { name: 'Mon', exact: true }).click()
+  await page.getByText(/Evening ·/).click()
+  await page.getByRole('link', { name: 'Sign in to subscribe' }).click()
+  await login(page)
+  await page.getByRole('button', { name: 'Start subscription' }).waitFor()
+  assert.equal(await page.getByLabel('Milk product').inputValue(), '2')
+  assert.equal(await page.getByLabel(/Quantity/).inputValue(), '3')
+  assert.equal(
+    await page.getByRole('button', { name: 'Mon', exact: true }).getAttribute('aria-pressed'),
+    'true',
+  )
+  assert.equal(await page.getByLabel(/Evening/).isChecked(), true)
+  assert.deepEqual(
+    writes.map((w) => w.key),
+    ['POST /api/auth/login'],
+  )
+})

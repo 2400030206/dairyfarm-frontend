@@ -1,0 +1,48 @@
+# DairyConnect frontend
+
+The React app includes the customer storefront and the farm management dashboard. It uses the [DairyFarm Spring Boot API](../dairyfarm/README.md) for accounts, stock, orders, subscriptions and reports.
+
+## Run locally
+
+Use Node.js 20.19 or later in the 20.x line, or Node.js 22.12 or later. Start the backend on port 8080, then run these commands from this directory.
+
+```powershell
+npm.cmd ci
+npm.cmd run dev
+```
+
+Open [the storefront](http://localhost:5173/). Vite proxies requests under `/api` to `http://127.0.0.1:8080` by default. You can leave the environment file unset for this setup.
+
+Customers can register at [Create an account](http://localhost:5173/register). Administrators use the [same sign-in screen](http://localhost:5173/login) with their backend admin account. To access the admin dashboard directly, open [Farm management](http://localhost:5173/admin/dashboard).
+
+Customers can create a one-time recovery key in **Profile**. Administrators can do this in **Settings**. Save the key privately. At [Forgot password?](http://localhost:5173/forgot-password), enter your email, saved key and new password twice. Sign in again after the reset and generate a replacement key.
+
+## Configuration
+
+For a different setup, put local overrides in `.env.local` and restart Vite. All `VITE_` values are visible in the browser. Keep credentials and signing secrets on the backend.
+
+| Variable | Purpose |
+| --- | --- |
+| `VITE_API_BASE_URL` | API origin without `/api`. Set it for a separate HTTPS backend, and allow the frontend origin in the backend CORS configuration. Leave it empty when the host forwards `/api`. |
+| `VITE_ONLINE_PAYMENTS` | Defaults to cash on delivery. Set to `true` only with Razorpay test mode configured on the backend. |
+| `VITE_SUPPORT_EMAIL`, `VITE_SUPPORT_PHONE` | Optional contact links on the help page. |
+
+## Check the app
+
+```powershell
+npm.cmd test
+npm.cmd run test:browser
+```
+
+The first command checks catalog helpers, delivery dates and sales calculations. The second builds the app and runs Playwright against a temporary local preview. Browser tests intercept API requests and use sample data. They cover delayed reviews, mobile search and filtering, registration, sign-in, cart quantities, checkout, wishlist and subscription drafts.
+
+The browser tests use Playwright Chromium when installed and otherwise try Google Chrome. If neither is present, run `npx.cmd playwright install chromium` once. To select another installed channel such as Edge, set `$env:BROWSER_CHANNEL='msedge'` before running the browser tests.
+
+## Production build
+
+```powershell
+npm.cmd run build
+npm.cmd run preview
+```
+
+Preview the build at [localhost:4173](http://localhost:4173/). Publish the contents of `dist` to a static host with a fallback to `index.html` for application routes. The Vite proxy only runs during development and local preview. Configure the deployed API origin before building or route `/api` to Spring Boot on your host.
