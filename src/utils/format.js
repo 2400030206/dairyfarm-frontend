@@ -1,6 +1,8 @@
 const inr = new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:0,maximumFractionDigits:2})
 export const money = value => value==null ? '—' : inr.format(value)
-export const label = value => value==='UPI'||value==='COD'?value:(value||'').toLowerCase().replaceAll('_',' ').replace(/(^| )\w/g, c=>c.toUpperCase())
+const exactInr = new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:2,maximumFractionDigits:2})
+export const exactMoney = value => exactInr.format(value)
+export const label = value => value==='RAZORPAY_ME'?'Razorpay.me':value==='UPI'||value==='COD'?value:(value||'').toLowerCase().replaceAll('_',' ').replace(/(^| )\w/g, c=>c.toUpperCase())
 export const available = p => p?.available && p.stockQuantity > 0
 export const slotLabel = slot => slot==='MORNING'?'Morning · 6–8 AM':'Evening · 5–7 PM'
 export const dateLabel = (date,time=false) => date ? new Date(date).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',...(time?{hour:'numeric',minute:'2-digit'}:{})}) : '—'

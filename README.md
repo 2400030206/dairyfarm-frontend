@@ -24,8 +24,14 @@ For a different setup, put local overrides in `.env.local` and restart Vite. All
 | Variable | Purpose |
 | --- | --- |
 | `VITE_API_BASE_URL` | API origin without `/api`. Set it for a separate HTTPS backend, and allow the frontend origin in the backend CORS configuration. Leave it empty when the host forwards `/api`. |
-| `VITE_ONLINE_PAYMENTS` | Defaults to cash on delivery. Set to `true` only with Razorpay test mode configured on the backend. |
+| `VITE_ONLINE_PAYMENTS` | Enables Standard Checkout with Razorpay test keys on the backend. Cash on delivery and Razorpay.me are available independently. |
 | `VITE_SUPPORT_EMAIL`, `VITE_SUPPORT_PHONE` | Optional contact links on the help page. |
+
+## Razorpay.me
+
+After checkout the app shows the final INR amount and a copyable order number. Pay once on [Razorpay.me](https://razorpay.me/@akkinenisaisathwik) in a separate tab, paste the order number as the note and return with the payment ID or bank reference. Submit it before the reservation deadline. Follow progress in **My orders** or **Payment history**.
+
+In **Admin → Payments**, filter pending verifications and open a payment. Read the amount, note, payment ID and any submitted UTR from the captured payment in the live Razorpay dashboard. Verify only if the payment is unrefunded and all details match. Leave uncertain claims pending. Rejecting a mismatch cancels the order and releases stock. For refunds, process the refund in Razorpay before recording its ID here.
 
 ## Check the app
 

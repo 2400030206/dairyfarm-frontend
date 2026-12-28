@@ -22,8 +22,10 @@ export default function OrderTracking(){
  {delivery&&<p>Assigned to {delivery.deliveryPersonName} · <a className="text-link" href={'tel:'+delivery.deliveryPersonPhone}>{delivery.deliveryPersonPhone}</a></p>}
  <small>Refreshes every 20 seconds while this page is visible.</small></div>
  <section className="panel stack"><OrderDetails order={order}/><div className="actions">
- {order.orderStatus==='PENDING_PAYMENT'&&<Link className="btn" to={'/payment/'+id}>Review payment</Link>}
+ {order.paymentStatus==='PENDING_VERIFICATION'?<p>We’re checking your receipt. Please don’t pay again. <Link className="text-link" to="/payments">View reference</Link></p>:
+  order.orderStatus==='PENDING_PAYMENT'&&<Link className="btn" to={'/payment/'+id}>Review payment</Link>}
+ {order.paymentMethod==='RAZORPAY_ME'&&order.orderStatus==='CANCELLED'&&<Link className="text-link" to="/payments">View payment details</Link>}
  <button className="btn small outline" disabled={busy} onClick={()=>run(()=>invoice(order))}><Download/>Download invoice</button>
- {cancellable(order.orderStatus)&&<button className="text-link danger-text" disabled={busy} onClick={async()=>{if(await confirm('Cancel this order?','Reserved stock will be released. Paid orders will be queued for refund.','Cancel order'))run(async()=>{await cancel(id);query.refresh()},'Order cancelled')}}>Cancel order</button>}</div>
+ {order.paymentStatus!=='PENDING_VERIFICATION'&&cancellable(order.orderStatus)&&<button className="text-link danger-text" disabled={busy} onClick={async()=>{if(await confirm('Cancel this order?',order.paymentMethod==='RAZORPAY_ME'&&order.paymentStatus==='PENDING'?'If you already paid, go back and submit your reference instead. Cancelling releases your stock.':'Reserved stock will be released. Paid orders will be queued for refund.','Cancel order'))run(async()=>{await cancel(id);query.refresh()},'Order cancelled')}}>Cancel order</button>}</div>
  {order.orderStatus==='DELIVERED'&&order.items.map(i=><Link className="text-link" key={i.productId} to={'/products/'+i.productId}>Review {i.productName}</Link>)}</section></div></>}</Result>
 }

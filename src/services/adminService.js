@@ -17,6 +17,7 @@ export const addBatch = (id,body) => api.post('/admin/products/'+id+'/batches',b
 export const updateOrder = (id,orderStatus) => api.patch('/admin/orders/'+id+'/status',{orderStatus})
 export const cash = id => api.patch('/admin/orders/'+id+'/confirm-cod')
 export const refund = id => api.post('/admin/orders/'+id+'/refund')
+export const reviewRazorpayMe = (id,action,details) => api.post('/admin/orders/'+id+'/razorpay-me/'+action,details)
 export const assign = body => api.post('/admin/deliveries',body)
 export const dispatch = (id,deliveryStatus) => api.patch('/admin/deliveries/'+id+'/status',{deliveryStatus})
 export const coupons = () => api.get('/admin/coupons')

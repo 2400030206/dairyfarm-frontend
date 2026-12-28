@@ -1,5 +1,7 @@
 import api from './api'
 export const onlineEnabled = import.meta.env.VITE_ONLINE_PAYMENTS === 'true'
+export const razorpayMeUrl = 'https://razorpay.me/@akkinenisaisathwik'
+export const submitReference = (id,reference) => api.post('/payments/razorpay-me/'+id+'/reference',{reference})
 export const paymentHistory = (page=0) => api.get('/payments/history',{params:{page,size:10}})
 let checkoutScript
 function loadRazorpay(){
