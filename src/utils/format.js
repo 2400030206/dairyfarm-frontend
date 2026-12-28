@@ -33,9 +33,9 @@ export const photo = name => {
  return '/images/'+ (keys.includes(key)?key:'dairy') +'.webp'
 }
 export const productImage = p => {
- if(/^https?:\/\//i.test(p?.imageUrl||'')) return p.imageUrl
+ if(/^(?:https?:\/\/|\/images\/[a-z0-9-]+\.webp$)/i.test(p?.imageUrl||'')) return p.imageUrl
  const path=photo(p?.productName)
  return path.includes('/dairy.') && p?.category ? photo(p.category.categoryName) : path
 }
 export const addressText = a=>[a.houseNumber,a.street,a.landmark,a.city,a.state,a.pincode].filter(Boolean).join(', ')
-export const pageSize=8
+export const pageSize=12

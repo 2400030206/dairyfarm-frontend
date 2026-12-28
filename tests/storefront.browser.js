@@ -34,7 +34,7 @@ const pageOf = (content) => ({ content, page: { number: 0, totalPages: 1, totalE
 const ratings = { averageRating: 0, reviews: pageOf([]) }
 
 // All storefront requests are intercepted. No account or order is created on a running API.
-async function shop(t, { width = 390, review, failAdd = false } = {}) {
+async function shop(t, { width = 390, review, failAdd = false, catalog = items } = {}) {
   const page = await browser.newPage({ baseURL, viewport: { width, height: 860 }, reducedMotion: 'reduce' })
   page.setDefaultTimeout(8000)
   const errors = [],
@@ -75,7 +75,7 @@ async function shop(t, { width = 390, review, failAdd = false } = {}) {
         const q = (searchParams.get('name') || '').toLowerCase()
         return send(
           pageOf(
-            items.filter(
+            catalog.filter(
               (p) =>
                 p.productName.toLowerCase().includes(q) &&
                 p.price >= Number(searchParams.get('minPrice') || 0) &&
@@ -239,6 +239,28 @@ test('home shows products while reviews load and keeps ratings if one request fa
   await page.getByText(/Delivered on time/).waitFor()
   assert.equal(await page.locator('.picks .stars').innerText(), '5.0')
   assert.deepEqual(requests.sort(), ['/api/reviews/product/1', '/api/reviews/product/2'])
+})
+
+test('the shop displays all ten demo products with loaded photos and enabled cart buttons', async (t) => {
+  const names = ['Cow Milk', 'Buffalo Milk', 'Organic A2 Milk', 'Toned Milk', 'Curd',
+    'Ghee', 'Paneer', 'Butter', 'Cheese', 'Buttermilk']
+  const catalog = names.map((productName, i) => ({
+    ...milk, productId: i + 1, productName,
+    category: categories.find(c => c.categoryName === productName) || categories[0],
+    imageUrl: '/images/' + productName.toLowerCase().replaceAll(' ', '-') + '.webp',
+  }))
+  const { page } = await shop(t, { width: 1280, catalog })
+  await page.goto('/products')
+  const cards = page.locator('.product-card')
+  await cards.nth(9).waitFor()
+  assert.deepEqual(await cards.locator('h3').allTextContents(), names)
+  for (const [i, item] of catalog.entries()) {
+    const img = cards.nth(i).getByRole('img', { name: item.productName, exact: true })
+    await img.scrollIntoViewIfNeeded()
+    await img.evaluate(node => node.decode())
+    assert.equal(await img.getAttribute('src'), item.imageUrl)
+    assert.equal(await cards.nth(i).getByLabel('Add ' + item.productName + ' to cart').isEnabled(), true)
+  }
 })
 
 test('mobile search, category, price and sort survive a product visit and reload', async (t) => {

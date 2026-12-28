@@ -23,7 +23,7 @@ export function ProductForm({p={}}){
  <Field name="unit" label="Unit" placeholder="litre, kg, pack…" maxLength={50} defaultValue={p.unit} required/>
  <Field name="stockQuantity" type="number" min="0" max="10000000" label="Stock quantity" defaultValue={p.stockQuantity??0} required/>
  <Field name="expiryDate" label="Expiry date for new units" type="date" min={today()} hint="Defaults to today for new units."/>
- <Field wide name="imageUrl" type="url" pattern="https?://.+" maxLength={1000} label="Product photo URL (optional)" placeholder="https://" defaultValue={p.imageUrl||''}/>
+ <Field wide name="imageUrl" type="text" inputMode="url" pattern="https?://.+|/images/[a-z0-9\-]+\.webp" maxLength={1000} label="Product photo URL (optional)" placeholder="https:// or /images/cow-milk.webp" defaultValue={p.imageUrl||''}/>
  <Field wide label="Description"><textarea name="description" maxLength={2000} defaultValue={p.description}/></Field>
  <label className="check col-span-full"><input type="checkbox" name="available" defaultChecked={p.available??true}/>Available to order</label>
  <div className="actions col-span-full"><Submit busy={busy}>Save product</Submit><Link className="text-link" to="/admin/products">Cancel</Link></div>

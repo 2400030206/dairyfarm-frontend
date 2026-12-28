@@ -19,6 +19,14 @@ test('an unfamiliar product falls back to its category and honours a supplied ph
   assert.equal(productImage(product), product.imageUrl)
 })
 
+test('a bundled product photo survives renaming and stays inside the image directory', () => {
+  const product = { productName: 'Farm special', imageUrl: '/images/organic-a2-milk.webp' }
+  assert.equal(productImage(product), product.imageUrl)
+  for (const imageUrl of ['//other.example/photo', '/images/../other.webp', '/images/milk.svg']) {
+    assert.equal(productImage({ ...product, imageUrl }), '/images/dairy.webp')
+  }
+})
+
 test('purchases need both available stock and an enabled product', () => {
   assert.equal(available({ available: true, stockQuantity: 0 }), false)
   assert.equal(available({ available: false, stockQuantity: 1 }), false)
