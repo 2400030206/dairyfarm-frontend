@@ -3,6 +3,8 @@ dist/
 *.log
 .env
 .env.*
+*.pem
+*.key
 !.env.example
 .vercel/
 .netlify/

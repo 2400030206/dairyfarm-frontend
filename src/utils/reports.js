@@ -7,7 +7,7 @@ export function reportData(orders,payments,products,asOf=today()){
  for(let i=5;i>=0;i--)months[new Date(Date.UTC(anchor.getUTCFullYear(),anchor.getUTCMonth()-i,1)).toISOString().slice(0,7)]=0
  const byProduct=new Map(products.map(p=>[p.productId,p]))
  for(const tx of payments){
-  if(tx.status!=='SUCCESS'||!tx.paidAt)continue
+  if(!['PAID','SUCCESS'].includes(tx.status)||!tx.paidAt)continue
   const key=dayKey.format(new Date(tx.paidAt))
   if(key>asOf)continue
   if(Object.hasOwn(days,key))days[key]+=tx.amount
@@ -16,7 +16,7 @@ export function reportData(orders,payments,products,asOf=today()){
  for(const order of orders){
   const status=label(order.orderStatus)
   states[status]=(states[status]||0)+1
-  if(order.paymentStatus!=='SUCCESS'||order.orderStatus==='CANCELLED')continue
+  if(!['PAID','SUCCESS'].includes(order.paymentStatus)||order.orderStatus==='CANCELLED')continue
   for(const line of order.items){
    const name=byProduct.get(line.productId)?.category.categoryName||'Other'
    categories[name]=(Number.isFinite(categories[name])?categories[name]:0)+line.subtotal

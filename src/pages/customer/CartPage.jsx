@@ -2,7 +2,7 @@ import {Link} from 'react-router-dom'
 import {motion,AnimatePresence} from 'framer-motion'
 import {Trash2,TicketPercent,ShoppingBag} from 'lucide-react'
 import {useCart} from '../../context/CartContext'
-import {money} from '../../utils/format'
+import {money,exactMoney} from '../../utils/format'
 import {useConfirm} from '../../components/ConfirmDialog'
 import {Empty,PageTitle,Quantity,Photo,Retry} from '../../components/UI'
 import SkeletonLoader from '../../components/SkeletonLoader'
@@ -14,14 +14,15 @@ export function CartGuard({children}){
  if(!cart.items.length)return <Empty title="Your cart is empty" detail="Find a farm favourite to get started."><Link to="/products" className="btn"><ShoppingBag/>Continue shopping</Link></Empty>
  return children
 }
-export function Summary({children,coupon,onCoupon,details=false}){
+export function Summary({children,coupon,onCoupon,details=false,review,busy}){
  const {cart}=useCart()
  return <aside className="panel summary stack"><h2>Order summary</h2>
- {details&&cart.items.map(i=><div className="split" key={i.itemId}><span>{i.productName} × {i.quantity}</span><b>{money(i.subtotal)}</b></div>)}
- <div className="split"><span>Subtotal</span><b>{money(cart.total)}</b></div><div className="split"><span>Delivery charges</span><span className="positive">No extra fee</span></div>
- <label className="field"><span className="flex items-center gap-2"><TicketPercent size={17}/>Coupon code (optional)</span><input placeholder="Enter your coupon" maxLength={40} value={coupon} onChange={e=>onCoupon(e.target.value.toUpperCase())}/></label>
- {coupon&&<small>We’ll check your code when you place the order. The confirmed total will include any discount.</small>}
- <div className="split summary-total"><b>{coupon?'Before discount':'Total'}</b><b>{money(cart.total)}</b></div>{children}</aside>
+ {details&&(review?.items||cart.items).map(i=><div className="split" key={i.productId}><span>{i.productName} × {i.quantity}</span><b>{money(i.subtotal)}</b></div>)}
+ <div className="split"><span>Subtotal</span><b>{money(review?Number(review.totalAmount)+Number(review.discount):cart.total)}</b></div><div className="split"><span>Delivery charges</span><span className="positive">No extra fee</span></div>
+ {review?<>{review.discount>0&&<div className="split"><span>Discount · {coupon}</span><b>−{exactMoney(review.discount)}</b></div>}
+ <div className="split summary-total"><b>Total</b><b>{exactMoney(review.totalAmount)}</b></div></>:<><label className="field"><span className="flex items-center gap-2"><TicketPercent size={17}/>Coupon code (optional)</span><input disabled={busy} placeholder="Enter your coupon" maxLength={40} value={coupon} onChange={e=>onCoupon(e.target.value.toUpperCase())}/></label>
+ {coupon&&<small>We’ll check your coupon and show the discount on review.</small>}
+ <div className="split summary-total"><b>{coupon?'Before discount':'Total'}</b><b>{money(cart.total)}</b></div></>}{children}</aside>
 }
 export function useCoupon(){
  const [coupon,setCode]=useState(()=>sessionStorage.getItem('dairyconnect.coupon')||'')

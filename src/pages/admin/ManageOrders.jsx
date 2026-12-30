@@ -25,7 +25,7 @@ export function Assign({order,delivery,close,refresh}){
 export function Operations({order:o,delivery:d,refresh,deliveryMode=false}){
  const {busy,run}=useAction(),confirm=useConfirm()
  const [assigning,set]=useState(false)
- const status=o.orderStatus,id=o.orderId,paid=o.paymentStatus==='SUCCESS'
+ const status=o.orderStatus,id=o.orderId,paid=o.paymentStatus==='PAID'
  const pendingCash=o.paymentMethod==='CASH_ON_DELIVERY'&&!paid&&status==='OUT_FOR_DELIVERY'
  async function perform(task,title,description){
   if(await confirm(title+'?',description||'This changes order #'+id+' and notifies the customer.',title))run(async()=>{await task();refresh()},'Order updated')
@@ -37,9 +37,9 @@ export function Operations({order:o,delivery:d,refresh,deliveryMode=false}){
  {assigning&&<Assign order={o} delivery={d} close={()=>set(false)} refresh={refresh}/>}
  {next&&<button className="btn small" disabled={busy} onClick={()=>perform(()=>deliveryMode&&d&&['OUT_FOR_DELIVERY','DELIVERED'].includes(next)?admin.dispatch(d.deliveryId,next):admin.updateOrder(id,next),action)}>{action}</button>}
  {pendingCash&&<button className="btn small" disabled={busy} onClick={()=>perform(()=>admin.cash(id),'Confirm COD collection','Confirm you received '+money(o.totalAmount)+' in cash.')}>Confirm COD collection</button>}
- {cancellable(status)&&o.paymentStatus!=='PENDING_VERIFICATION'&&<button className="text-link danger-text" disabled={busy} onClick={()=>perform(()=>admin.updateOrder(id,'CANCELLED'),'Cancel order','Stock will be released. Paid orders will require a refund.')}>Cancel order</button>}
- {o.paymentMethod==='RAZORPAY_ME'&&['PENDING_VERIFICATION','REFUND_PENDING'].includes(o.paymentStatus)&&<Link className="text-link" to="/admin/payments">Review in Payments</Link>}
- {o.paymentMethod!=='RAZORPAY_ME'&&o.paymentStatus==='REFUND_PENDING'&&<button className="text-link" disabled={busy} onClick={()=>perform(()=>admin.refund(id),'Request or check refund','Initiate or check a full refund of '+money(o.totalAmount)+'.')}>Manage refund</button>}
+ {cancellable(status)&&o.paymentStatus!=='UNDER_VERIFICATION'&&<button className="text-link danger-text" disabled={busy} onClick={()=>perform(()=>admin.updateOrder(id,'CANCELLED'),'Cancel order','Stock will be released. Paid orders will require a refund.')}>Cancel order</button>}
+ {o.paymentMethod==='RAZORPAY_LINK'&&['UNDER_VERIFICATION','REFUND_PENDING'].includes(o.paymentStatus)&&<Link className="text-link" to="/admin/payments">Review in Payments</Link>}
+ {o.paymentMethod!=='RAZORPAY_LINK'&&o.paymentStatus==='REFUND_PENDING'&&<button className="text-link" disabled={busy} onClick={()=>perform(()=>admin.refund(id),'Request or check refund','Initiate or check a full refund of '+money(o.totalAmount)+'.')}>Manage refund</button>}
  </div>
 }
 export default function ManageOrders(){
@@ -52,7 +52,7 @@ export default function ManageOrders(){
  return <><PageTitle title="Orders" subtitle="Open an order to update its status, delivery or payment."/>
  <div className="toolbar"><SearchBar value={q} onChange={setQ} placeholder="Search customer or order"/>
  <select aria-label="Order status" value={status} onChange={e=>setStatus(e.target.value)}><option value="">All statuses</option>{['PENDING_PAYMENT',...orderSteps,'CANCELLED'].map(s=><option key={s} value={s}>{label(s)}</option>)}</select>
- <select aria-label="Payment status" value={payment} onChange={e=>setPayment(e.target.value)}><option value="">All payments</option>{['PENDING','PENDING_VERIFICATION','SUCCESS','FAILED','REFUND_PENDING','REFUNDED'].map(s=><option key={s} value={s}>{label(s)}</option>)}</select>
+ <select aria-label="Payment status" value={payment} onChange={e=>setPayment(e.target.value)}><option value="">All payments</option>{['PENDING','UNDER_VERIFICATION','PAID','REJECTED','FAILED','REFUND_PENDING','REFUNDED'].map(s=><option key={s} value={s}>{label(s)}</option>)}</select>
  <input type="date" aria-label="Order date" value={date} onChange={e=>setDate(e.target.value)}/></div>
  <Result query={query}>{()=><Table rows={matches} id="orderId" headers={['Order','Customer','Placed on','Total','Status','Payment','Actions']} render={o=>['#'+o.orderId,o.customerName,dateLabel(o.orderDate),money(o.totalAmount),<Status value={o.orderStatus}/>,<Status value={o.paymentStatus}/>,<button className="text-link" onClick={()=>select(o.orderId)}>View order</button>]}/>}</Result>
  {order&&<Dialog wide title={'Order #'+order.orderId} close={()=>select(null)}><div className="stack"><small>{order.orderNumber}</small><p>{order.customerName} · {order.customerEmail}</p><OrderDetails order={order}/>

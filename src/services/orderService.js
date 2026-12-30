@@ -1,4 +1,5 @@
 import api from './api'
+export const preview = body => api.post('/orders/preview',body)
 export const place = body => api.post('/orders/place',body)
 export const getOrder = id => api.get('/orders/'+id)
 export const history = (page=0,size=10) => api.get('/orders/my-orders',{params:{page,size}})

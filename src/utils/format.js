@@ -2,11 +2,22 @@ const inr = new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minim
 export const money = value => value==null ? '—' : inr.format(value)
 const exactInr = new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:2,maximumFractionDigits:2})
 export const exactMoney = value => exactInr.format(value)
-export const label = value => value==='RAZORPAY_ME'?'Razorpay.me':value==='UPI'||value==='COD'?value:(value||'').toLowerCase().replaceAll('_',' ').replace(/(^| )\w/g, c=>c.toUpperCase())
+export const label = value => value==='RAZORPAY_LINK'?'Online Payment via Razorpay.me':value==='UPI'||value==='COD'?value:(value||'').toLowerCase().replaceAll('_',' ').replace(/(^| )\w/g, c=>c.toUpperCase())
 export const available = p => p?.available && p.stockQuantity > 0
 export const slotLabel = slot => slot==='MORNING'?'Morning · 6–8 AM':'Evening · 5–7 PM'
 export const dateLabel = (date,time=false) => date ? new Date(date).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',...(time?{hour:'numeric',minute:'2-digit'}:{})}) : '—'
 export const today = () => new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Kolkata'}).format(new Date())
+// Store time is independent of the browser's local timezone.
+export function slotAvailable(date, slot, now = Date.now()) {
+ const start = slot === 'MORNING' ? '06:00' : '17:00'
+ return !!date && Date.parse(date+'T'+start+':00+05:30') > now
+}
+export function firstDelivery(now = Date.now()) {
+ const date = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Kolkata'}).format(now)
+ if(slotAvailable(date,'MORNING',now)) return {date,slot:'MORNING'}
+ if(slotAvailable(date,'EVENING',now)) return {date,slot:'EVENING'}
+ return {date:offsetDate(date,1),slot:'MORNING'}
+}
 export function offsetDate(day, amount) {
  const d=new Date(day+'T00:00:00Z')
  d.setUTCDate(d.getUTCDate()+amount)

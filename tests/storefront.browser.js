@@ -59,7 +59,7 @@ async function shop(t, { width = 390, review, failAdd = false, catalog = items, 
           'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE',
         },
       })
-    if (req.method() !== 'GET') writes.push({ key, body: req.postDataJSON() })
+    if (req.method() !== 'GET') writes.push({ key, body: req.headers()['content-type']?.startsWith('multipart/') ? req.postDataBuffer().toString('latin1') : req.postDataJSON() })
     const send = (json, status = 200) =>
       route.fulfill({ json, status, headers: { 'Access-Control-Allow-Origin': '*' } })
     if (apiHandlers[key]) return apiHandlers[key](send, req)
@@ -152,59 +152,91 @@ async function session(page, role) {
 }
 
 const orderNumber = 'DF-dbe16c76-667c-47af-b7a3-254903ad9dc1'
-test('Razorpay.me shows the server total before a new tab and stays pending after submission and reload', async t => {
+const previewItem = { ...milk, quantity: 1, unitPrice: 52, subtotal: 52, inStock: true }
+const link = 'https://razorpay.me/@akkinenisaisathwik'
+test('review persists the link, redirects once and keeps the reference under verification', async t => {
   const order = {
-    orderId: 91, orderNumber, totalAmount: 47.25, paymentMethod: 'RAZORPAY_ME',
+    orderId: 91, orderNumber, totalAmount: 47.25, paymentMethod: 'RAZORPAY_LINK', paymentLink: link,
     orderStatus: 'PENDING_PAYMENT', paymentStatus: 'PENDING', expiresAt: new Date(Date.now() + 900000),
   }
   const { page, writes } = await shop(t, { width: 360, apiHandlers: {
-    'GET /api/cart': send => send({ items: [{ ...milk, itemId: 1, quantity: 1, subtotal: 52 }], total: 52 }),
+    'GET /api/cart': send => send({ items: [previewItem], total: 52 }),
     'GET /api/addresses': send => send([{ addressId: 1, fullName: 'Test Shopper', city: 'Pune' }]),
-    'POST /api/orders/place': send => send(order),
+    'POST /api/orders/preview': send => send({items:[previewItem],discount:4.75,totalAmount:47.25}),
+    'POST /api/orders/place': (send,req) => {
+      order.orderNumber = 'DF-' + req.postDataJSON().checkoutId
+      return send(order)
+    },
     'GET /api/orders/91': send => send(order),
     'POST /api/payments/razorpay-me/91/reference': send => {
-      order.paymentStatus = 'PENDING_VERIFICATION'
+      order.paymentStatus = 'UNDER_VERIFICATION'
       order.expiresAt = null
       return send({ status: order.paymentStatus })
     },
   }})
   await session(page, 'ROLE_USER')
-  const link = 'https://razorpay.me/@akkinenisaisathwik'
-  await page.context().route('https://razorpay.me/**', route => route.fulfill({ body: 'Payment page' }))
+  let redirects = 0
+  await page.route('https://razorpay.me/**', route => {
+    redirects++
+    return route.fulfill({ contentType:'text/html',body: 'Payment page' })
+  })
   await page.goto('/checkout')
   await page.locator('input[name=address]').check()
   const next = page.getByRole('button', { name: 'Continue', exact: true })
   await next.click()
   await next.click()
-  assert.equal(await page.getByRole('radio', { name: /Cash On Delivery/ }).isChecked(), true)
-  await page.getByRole('radio', { name: 'Pay via Razorpay.me' }).check()
+  assert.equal(await page.getByRole('radio').count(), 2)
+  const online=page.getByRole('radio', { name: 'Online Payment via Razorpay.me' })
+  await online.check()
   await next.click()
-  await page.getByRole('button', { name: 'Review payment' }).click()
-  await page.getByText('₹47.25', { exact: true }).waitFor()
-  await page.getByText(orderNumber).waitFor()
-  assert.equal(writes[0].body.paymentMethod, 'RAZORPAY_ME')
+  await page.getByText('Review your order').waitFor()
+  await page.getByRole('button',{name:'Back',exact:true}).click()
+  assert.equal(await online.isChecked(),true)
+  await next.click()
+  await page.getByText('Online Payment via Razorpay.me',{exact:true}).waitFor()
+  await page.locator('section').getByText('₹47.25', { exact: true }).first().waitFor()
+  assert.equal(await page.getByText('Cash On Delivery').count(),0)
+  const note=await page.locator('.receipt-total code').textContent()
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
-  assert.equal(page.context().pages().length, 1)
-  const opened = page.context().waitForEvent('page', { timeout: 8000 })
-  const open = page.getByRole('button', { name: /Open Razorpay.me/ })
-  await open.click()
-  const tab = await opened
-  await tab.waitForURL(link)
-  assert.equal(await tab.evaluate(() => window.opener === null), true)
-  await tab.close()
-  assert.equal(writes.length, 1)
-  await page.reload()
+  await page.getByRole('button', { name: 'Proceed to Payment' }).evaluate(el=>{el.click();el.click()})
+  await page.waitForURL(link)
+  assert.equal(redirects,1)
+  assert.equal(order.orderNumber,note)
+  const calls=writes.filter(w=>w.key==='POST /api/orders/place')
+  assert.equal(calls.length,1)
+  assert.equal(calls[0].body.paymentMethod,'RAZORPAY_LINK')
+  assert.equal(calls[0].body.expectedTotal,47.25)
+  await page.goBack()
+  await page.waitForURL('**/payment/91')
   await page.getByText(/I haven’t paid/).waitFor()
-  assert.equal(await open.count(), 0)
+  assert.equal(await page.locator('[name=orderId]').inputValue(),'91')
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
   await page.locator('[name=reference]').fill(' 612345678901 ')
   await page.getByRole('button', { name: 'Submit for verification' }).click()
-  await page.getByText('Payment under review').waitFor()
-  assert.deepEqual(writes[1], { key: 'POST /api/payments/razorpay-me/91/reference', body: { reference: '612345678901' } })
+  await page.getByText('Payment submitted. Waiting for admin verification.').waitFor()
+  assert.deepEqual(writes.at(-1), { key: 'POST /api/payments/razorpay-me/91/reference', body: { reference: '612345678901' } })
   await page.reload()
-  await page.getByText('Pending Verification').waitFor()
-  assert.equal(await open.count(), 0)
+  await page.getByText('Under Verification',{exact:true}).waitFor()
   assert.equal(await page.locator('[name=reference]').count(), 0)
-  assert.equal(writes.length, 2)
+  assert.equal(redirects,1)
+  assert.equal(writes.length, 4)
+})
+
+test('receipt upload includes the order and reference and keeps a duplicate editable', async t=>{
+ const {page,writes}=await shop(t,{apiHandlers:{
+  'GET /api/orders/99': send=>send({orderId:99,orderNumber,totalAmount:52,paymentMethod:'RAZORPAY_LINK',paymentLink:link,
+   orderStatus:'PENDING_PAYMENT',paymentStatus:'PENDING',expiresAt:new Date(Date.now()+900000)}),
+  'POST /api/payments/razorpay-me/99/receipt':send=>send({message:'Payment reference already submitted'},409),
+ }})
+ await session(page,'ROLE_USER')
+ await page.goto('/payment/99')
+ await page.locator('[name=reference]').fill('612345678901')
+ await page.locator('[name=screenshot]').setInputFiles({name:'receipt.png',mimeType:'image/png',buffer:Buffer.from('file-content')})
+ await page.getByRole('button',{name:'Submit for verification'}).click()
+ await page.getByText(/Payment reference already submitted/).waitFor()
+ assert.match(writes[0].body,/612345678901/)
+ assert.match(writes[0].body,/receipt.png/)
+ assert.equal(await page.getByText('Payment successful').count(),0)
 })
 
 test('cash orders go straight to order confirmation without a payment call', async t => {
@@ -213,6 +245,7 @@ test('cash orders go straight to order confirmation without a payment call', asy
   const { page, writes } = await shop(t, { apiHandlers: {
     'GET /api/cart': send => send({ items: [{ ...milk, itemId: 1, quantity: 1, subtotal: 52 }], total: 52 }),
     'GET /api/addresses': send => send([{ addressId: 1, fullName: 'Test Shopper', city: 'Pune' }]),
+    'POST /api/orders/preview': send => send({items:[previewItem],discount:0,totalAmount:52}),
     'POST /api/orders/place': send => send(order),
     'GET /api/orders/92': send => send(order),
   }})
@@ -220,10 +253,10 @@ test('cash orders go straight to order confirmation without a payment call', asy
   await page.goto('/checkout')
   await page.locator('[name=address]').check()
   for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Continue', exact: true }).click()
-  await page.getByRole('button', { name: 'Place order' }).click()
+  await page.getByRole('button', { name: 'Place Order' }).click()
   await page.getByText('Order confirmed').waitFor()
-  assert.equal(writes.length, 1)
-  assert.equal(writes[0].body.paymentMethod, 'CASH_ON_DELIVERY')
+  assert.equal(writes.length, 2)
+  assert.equal(writes[1].body.paymentMethod, 'CASH_ON_DELIVERY')
   assert.equal(await page.getByText('Payment successful').count(), 0)
 })
 
@@ -235,9 +268,9 @@ test('Standard Checkout uses its own create and verify endpoints when enabled', 
     'GET /api/orders/93': send => send(order),
     'POST /api/payments/create': send => send({ amountPaise: 5200, currency: 'INR', razorpayOrderId: 'order_qa' }),
     'POST /api/payments/verify': send => {
-      order.paymentStatus = 'SUCCESS'
+      order.paymentStatus = 'PAID'
       order.orderStatus = 'PLACED'
-      return send({ status: 'SUCCESS' })
+      return send({ status: 'PAID' })
     },
   }})
   await session(page, 'ROLE_USER')
@@ -264,21 +297,24 @@ test('Standard Checkout uses its own create and verify endpoints when enabled', 
 
 test('admin enters independent dashboard evidence and can correct a mismatch before verification', async t => {
   const payment = {
-    paymentId: 1, orderId: 91, orderNumber, amount: 47.25, paymentMethod: 'RAZORPAY_ME',
-    status: 'PENDING_VERIFICATION', submittedReference: '612345678901', createdAt: new Date(),
+    paymentId: 1, orderId: 91, orderNumber, amount: 47.25, paymentMethod: 'RAZORPAY_LINK',
+    customerName: 'Test Shopper', customerEmail: 'shopper@example.test',
+    status: 'UNDER_VERIFICATION', submittedReference: '612345678901', createdAt: new Date(),
   }
   const { page, writes } = await shop(t, { width: 1366, apiHandlers: {
     'GET /api/admin/dashboard': send => send({}),
     'GET /api/admin/payments': send => send(pageOf([payment])),
     'POST /api/admin/orders/91/razorpay-me/verify': (send, req) => {
       if (req.postDataJSON().amount !== '47.25') return send({ message: 'Amount mismatch' }, 400)
-      payment.status = 'SUCCESS'
+      payment.status = 'PAID'
       payment.transactionId = 'pay_abc1234567'
       return send(payment)
     },
   }})
   await session(page, 'ROLE_ADMIN')
   await page.goto('/admin/payments')
+  await page.getByLabel('Filter payments').selectOption('UNDER_VERIFICATION')
+  await page.getByText('shopper@example.test').waitFor()
   await page.getByRole('button', { name: 'Review payment' }).click()
   const form = page.getByRole('dialog')
   const field = name => form.locator('[name=' + name + ']')
@@ -295,9 +331,28 @@ test('admin enters independent dashboard evidence and can correct a mismatch bef
   await form.getByText('Amount mismatch').waitFor()
   await field('amount').fill('47.25')
   await verify.click()
-  await page.getByText('Success', { exact: true }).waitFor()
+  await form.waitFor({state:'hidden'})
+  await page.getByLabel('Filter payments').selectOption('PAID')
+  await page.locator('.status.PAID').waitFor()
   assert.equal(writes.length, 2)
   assert.deepEqual(writes[1].body, { orderNumber, transactionId: 'pay_abc1234567', amount: '47.25', utr: '612345678901', captured: true })
+})
+
+test('My Orders links a pending receipt and shows the submitted reference on tracking', async t=>{
+ const order={orderId:94,orderNumber,totalAmount:52,paymentMethod:'RAZORPAY_LINK',paymentStatus:'PENDING',
+  orderStatus:'PENDING_PAYMENT',items:[previewItem],deliverySlot:'EVENING',orderDate:new Date()}
+ const {page}=await shop(t,{apiHandlers:{
+  'GET /api/orders/my-orders':send=>send(pageOf([order])),
+  'GET /api/orders/94/track':send=>send({order:{...order,paymentStatus:'UNDER_VERIFICATION',submittedReference:'612345678912'},history:[]}),
+ }})
+ await session(page,'ROLE_USER')
+ await page.goto('/orders')
+ await page.getByText('Online Payment via Razorpay.me').waitFor()
+ assert.equal(await page.getByRole('link',{name:'Submit payment reference'}).getAttribute('href'),'/payment/94')
+ await page.getByRole('link',{name:'Track order',exact:true}).click()
+ await page.getByText(/612345678912/).waitFor()
+ assert.equal(await page.getByRole('button',{name:'Cancel order'}).count(),0)
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
 })
 
 test('requesting an email link never exposes the password fields', async (t) => {

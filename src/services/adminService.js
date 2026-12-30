@@ -2,6 +2,7 @@ import api,{collect} from './api'
 export const stats = () => api.get('/admin/dashboard')
 export const customers = page => api.get('/admin/users',{params:{page,size:15}})
 export const orders = () => collect('/admin/orders')
+export const screenshot = id => api.get('/admin/payments/'+id+'/screenshot',{responseType:'blob'})
 export const payments = () => collect('/admin/payments')
 export const deliveries = () => collect('/admin/deliveries')
 export const sales = date => api.get('/admin/reports/sales',{params:{date}})

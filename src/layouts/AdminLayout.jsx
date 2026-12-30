@@ -6,7 +6,7 @@ import SkeletonLoader from '../components/SkeletonLoader'
 import {Dialog} from '../components/ConfirmDialog'
 import {useAuth} from '../context/AuthContext'
 import './admin.css'
-const menu=[['dashboard',LayoutDashboard,'Dashboard'],['products',Package,'Products'],['categories',Tags,'Categories'],['inventory',Boxes,'Inventory'],['batches',CalendarClock,'Product batches'],['orders',ShoppingBasket,'Orders'],['customers',Users,'Customers'],['payments',WalletCards,'Payments'],['deliveries',Truck,'Deliveries'],['subscriptions',Milk,'Subscriptions'],['coupons',TicketPercent,'Coupons'],['reviews',Star,'Reviews'],['notifications',Bell,'Notifications'],['production',Factory,'Milk production'],['reports',ChartColumn,'Sales reports'],['settings',Settings,'Settings']]
+const menu=[['dashboard',LayoutDashboard,'Dashboard'],['products',Package,'Products'],['categories',Tags,'Categories'],['inventory',Boxes,'Inventory'],['batches',CalendarClock,'Product batches'],['orders',ShoppingBasket,'Orders'],['customers',Users,'Customers'],['payments',WalletCards,'Payment Management'],['deliveries',Truck,'Deliveries'],['subscriptions',Milk,'Subscriptions'],['coupons',TicketPercent,'Coupons'],['reviews',Star,'Reviews'],['notifications',Bell,'Notifications'],['production',Factory,'Milk production'],['reports',ChartColumn,'Sales reports'],['settings',Settings,'Settings']]
 export default function AdminLayout(){
  const [collapsed,setCollapsed]=useState(false),[drawer,setDrawer]=useState(false),[account,setAccount]=useState(false)
  const {pathname}=useLocation(),navigate=useNavigate(),{logout}=useAuth()

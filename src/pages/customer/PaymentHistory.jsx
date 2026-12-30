@@ -15,7 +15,7 @@ export default function PaymentHistory(){
    {p.transactionId&&<p>Transaction · {p.transactionId}</p>}
    {p.rejectionReason&&<p>Reason · {p.rejectionReason}</p>}
    {p.refundId&&<p>Refund · {p.refundId}</p>}
-   {p.paymentMethod==='RAZORPAY_ME'&&p.status==='PENDING'&&<Link className="text-link" to={'/payment/'+p.orderId}>Review payment</Link>}
+   {p.paymentMethod==='RAZORPAY_LINK'&&p.status==='PENDING'&&<Link className="text-link" to={'/payment/'+p.orderId}>Review payment</Link>}
   </div><b>{money(p.amount)}</b><Status value={p.status}/>
  </div>)}
  <Pagination page={page} pages={data.page.totalPages} onChange={set}/></div>:<Empty title="No transactions yet"/>}</Result></>

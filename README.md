@@ -24,14 +24,18 @@ For a different setup, put local overrides in `.env.local` and restart Vite. All
 | Variable | Purpose |
 | --- | --- |
 | `VITE_API_BASE_URL` | API origin without `/api`. Set it for a separate HTTPS backend, and allow the frontend origin in the backend CORS configuration. Leave it empty when the host forwards `/api`. |
-| `VITE_ONLINE_PAYMENTS` | Enables Standard Checkout with Razorpay test keys on the backend. Cash on delivery and Razorpay.me are available independently. |
+| `VITE_ONLINE_PAYMENTS` | Enables recovery of existing Standard Checkout orders. New orders offer only Cash On Delivery and Online Payment via Razorpay.me, even if this flag is enabled. |
 | `VITE_SUPPORT_EMAIL`, `VITE_SUPPORT_PHONE` | Optional contact links on the help page. |
 
 ## Razorpay.me
 
-After checkout the app shows the final INR amount and a copyable order number. Pay once on [Razorpay.me](https://razorpay.me/@akkinenisaisathwik) in a separate tab, paste the order number as the note and return with the payment ID or bank reference. Submit it before the reservation deadline. Follow progress in **My orders** or **Payment history**.
+Choose a future delivery slot. Morning and evening close at 06:00 and 17:00 IST. On review the API checks inventory, prices and coupons. Copy the order note and check the exact INR amount. **Proceed to Payment** reserves the order before redirecting to the backend-configured [Razorpay.me page](https://razorpay.me/@akkinenisaisathwik). Enter the amount and paste the note.
 
-In **Admin → Payments**, filter pending verifications and open a payment. Read the amount, note, payment ID and any submitted UTR from the captured payment in the live Razorpay dashboard. Verify only if the payment is unrefunded and all details match. Leave uncertain claims pending. Rejecting a mismatch cancels the order and releases stock. For refunds, process the refund in Razorpay before recording its ID here.
+Use Back or **My orders → Submit payment reference** within 15 minutes. The form includes the order ID. Enter the UTR or receipt ID and optionally attach a PNG/JPEG screenshot up to 2 MB. A submission keeps the payment under verification. Check **My orders** and **Payment history** for the result. If the reservation has expired after payment, contact the store with the receipt and avoid paying twice.
+
+Configure the profile URL and all Razorpay keys on the backend. Vite exposes its variables in the browser.
+
+In **Admin → Payment Management**, choose **Under Verification** and open a payment. Read the amount, note, payment ID and any submitted UTR from the captured payment in the live Razorpay dashboard. Verify only if the payment is unrefunded and all details match. Leave uncertain claims pending. Rejecting a mismatch cancels the order and releases stock. For refunds, process the refund in Razorpay before recording its ID here.
 
 ## Check the app
 
@@ -40,7 +44,7 @@ npm.cmd test
 npm.cmd run test:browser
 ```
 
-The first command checks catalog helpers, delivery dates and sales calculations. The second builds the app and runs Playwright against a temporary local preview. Browser tests intercept API requests and use sample data. They cover delayed reviews, mobile search and filtering, registration, sign-in, cart quantities, checkout, wishlist and subscription drafts.
+The first command checks catalog helpers, delivery dates and sales calculations. The second builds the app and runs Playwright against a temporary local preview. Browser tests intercept API requests and use sample data. They cover checkout review, link redirects, receipt submission, admin checks, delayed reviews, mobile search and filtering, registration, sign-in, cart quantities, checkout, wishlist and subscription drafts.
 
 The browser tests use Playwright Chromium when installed and otherwise try Google Chrome. If neither is present, run `npx.cmd playwright install chromium` once. To select another installed channel such as Edge, set `$env:BROWSER_CHANNEL='msedge'` before running the browser tests.
 
